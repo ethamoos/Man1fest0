@@ -81,7 +81,6 @@ struct ComputersBasicTableView: View {
                         Task {
                             try await networkController.getComputersBasic(server: server, authToken: networkController.authToken)
                         }
-                        
                         progress.showProgress()
                         progress.waitForABit()
                         print("Refresh")
@@ -127,9 +126,10 @@ struct ComputersBasicTableView: View {
             
             Divider()
             
-            VStack(alignment: .leading, spacing: 10) {
+//            VStack(alignment: .leading, spacing: 10) {
+            HStack{
                 Text("\(networkController.allComputersBasic.computers.count) total computers")
-                Text("You have:\(selection.count) selections")
+//                Text("You have:\(selection.count) selections")
             }
             .padding()
             
@@ -211,177 +211,175 @@ struct ComputersBasicTableView: View {
                     .tint(.green)
                     .disabled(selection.isEmpty)
                 }
-                    
+                
                 DisclosureGroup("Import CSV") {
-                        
-                        
-                        
-                        // CSV Import buttons
-                        Button(action: {
-                            showingFileImporter = true
-                        }) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "tray.and.arrow.down")
-                                Text("Import CSV")
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        
-                        Button(action: {
-                            applyCSVSelection()
-                        }) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "checkmark.circle")
-                                Text("Select Imported")
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(csvComputerIdentifiers.isEmpty)
-                        
-                        // Attach the fileImporter to this HStack
-                        .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: [UTType.commaSeparatedText, UTType.plainText], allowsMultipleSelection: false) { result in
-                            switch result {
-                            case .success(let urls):
-                                if let url = urls.first {
-                                    selectedCSVURL = url
-                                    do {
-                                        try loadCSVFromSelectedURL()
-                                        csvLoadError = nil
-                                    } catch {
-                                        csvLoadError = error.localizedDescription
-                                    }
-                                }
-                            case .failure(let err):
-                                csvLoadError = err.localizedDescription
-                            }
-                        }
-                        
-                        // Show small status for CSV import
-                        if !csvComputerIdentifiers.isEmpty {
-                            Text("Imported tokens: \(csvComputerIdentifiers.count) items")
-                                .font(.footnote)
-                                .foregroundColor(.secondary)
-                        }
-                        if let err = csvLoadError {
-                            Text(err).foregroundColor(.red).font(.footnote)
-                        }
-                        
-                        // CSV column mapping & preview
-                        VStack(alignment: .leading, spacing: 6) {
-                            if !csvRawRows.isEmpty {
-                                HStack {
-                                    Toggle("Has header row", isOn: $csvHasHeader)
-                                        .onChange(of: csvHasHeader) { _ in
-                                            interpretRawRows()
-                                        }
-                                    Spacer()
-                                    Text("Rows: \(csvRows.count)")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                
-                                // Column picker (use headers if available)
-                                HStack {
-                                    Text("Identifier column:")
-                                    Picker("Column", selection: $csvSelectedColumnIndex) {
-                                        ForEach(0..<max(1, csvAvailableColumnCount), id: \.self) { idx in
-                                            if csvHasHeader && idx < csvHeaders.count {
-                                                Text(csvHeaders[idx]).tag(idx)
-                                            } else {
-                                                Text("Column \(idx)").tag(idx)
-                                            }
-                                        }
-                                    }
-                                    .pickerStyle(.menu)
-                                    
-                                    Button("Generate Tokens") {
-                                        generateTokensFromSelectedColumn()
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .disabled(csvRows.isEmpty)
-                                    
-                                    Button("Apply Column to Selection") {
-                                        generateTokensFromSelectedColumn()
-                                        applyCSVSelection()
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(csvRows.isEmpty)
-                                }
-                                
-                                // Preview list with toggles to include/exclude rows — delegated to a small subview to avoid SwiftUI overload ambiguity
-                                CSVPreviewView(csvRows: csvRows, csvRowIncluded: $csvRowIncluded, csvSelectedColumnIndex: csvSelectedColumnIndex)
-                                    .frame(maxHeight: 200)
-                                
-                                // Token preview and manual edit/remove
-                                if !csvComputerIdentifiers.isEmpty {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        HStack {
-                                            Text("Token preview (") + Text("\(csvComputerIdentifiers.count)").font(.caption).foregroundColor(.secondary) + Text(")")
-                                            Spacer()
-                                            Button("Regenerate Tokens") {
-                                                generateTokensFromSelectedColumn()
-                                            }
-                                            .buttonStyle(.bordered)
-                                        }
-                                        
-                                        ScrollView(.vertical, showsIndicators: true) {
-                                            LazyVStack(alignment: .leading, spacing: 6) {
-                                                ForEach(csvComputerIdentifiers, id: \.self) { token in
-                                                    HStack(spacing: 8) {
-                                                        Text(token)
-                                                            .font(.caption)
-                                                            .lineLimit(1)
-                                                            .truncationMode(.middle)
-                                                        Spacer()
-                                                        Button(action: {
-                                                            // remove this token
-                                                            csvComputerIdentifiers.removeAll(where: { $0 == token })
-                                                        }) {
-                                                            Image(systemName: "trash")
-                                                        }
-                                                        .buttonStyle(.plain)
-                                                    }
-                                                    .padding(.vertical, 2)
-                                                }
-                                            }
-                                            .padding(.vertical, 4)
-                                        }
-                                        .frame(maxHeight: 140)
-                                    }
-                                    .padding(.top, 6)
-                                }
-                            }
-                        }
-                        
-                        //              ##########################################################################
-                        //              New Computer Name to SELECTION
-                        //              ##########################################################################
-                        
-                        LazyVGrid(columns: layout.columnsFlex, spacing: 20) {
-                            
-                            HStack {
-                                TextField("New Computer Name", text: $newComputerName)
-                                    .textSelection(.enabled)
-                                
-                                Button(action: {
-                                    progress.showProgress()
-                                    progress.waitForABit()
-                                    print("Set showProgressView to true")
-                                    print(progress.showProgressView)
-                                    print("Check processingComplete")
-                                    print(String(describing: networkController.processingComplete))
-                                    print("Running:processDeleteComputers")
-                                    networkController.processUpdateComputerName(selection: selection, server: server, authToken: networkController.authToken, resourceType: ResourceType.computerDetailed, computerName: newComputerName)
-                                }) {
-                                    Text("Name Selections")
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.blue)
-                            .shadow(color: .gray, radius: 2, x: 0, y: 2)
+                    
+                    // CSV Import buttons
+                    Button(action: {
+                        showingFileImporter = true
+                    }) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "tray.and.arrow.down")
+                            Text("Import CSV")
                         }
                     }
-//                }
+                    .buttonStyle(.bordered)
+                    
+                    Button(action: {
+                        applyCSVSelection()
+                    }) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.circle")
+                            Text("Select Imported")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(csvComputerIdentifiers.isEmpty)
+                    
+                    // Attach the fileImporter to this HStack
+                    .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: [UTType.commaSeparatedText, UTType.plainText], allowsMultipleSelection: false) { result in
+                        switch result {
+                        case .success(let urls):
+                            if let url = urls.first {
+                                selectedCSVURL = url
+                                do {
+                                    try loadCSVFromSelectedURL()
+                                    csvLoadError = nil
+                                } catch {
+                                    csvLoadError = error.localizedDescription
+                                }
+                            }
+                        case .failure(let err):
+                            csvLoadError = err.localizedDescription
+                        }
+                    }
+                    
+                    // Show small status for CSV import
+                    if !csvComputerIdentifiers.isEmpty {
+                        Text("Imported tokens: \(csvComputerIdentifiers.count) items")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    if let err = csvLoadError {
+                        Text(err).foregroundColor(.red).font(.footnote)
+                    }
+                    
+                    // CSV column mapping & preview
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !csvRawRows.isEmpty {
+                            HStack {
+                                Toggle("Has header row", isOn: $csvHasHeader)
+                                    .onChange(of: csvHasHeader) { _ in
+                                        interpretRawRows()
+                                    }
+                                Spacer()
+                                Text("Rows: \(csvRows.count)")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            // Column picker (use headers if available)
+                            HStack {
+                                Text("Identifier column:")
+                                Picker("Column", selection: $csvSelectedColumnIndex) {
+                                    ForEach(0..<max(1, csvAvailableColumnCount), id: \.self) { idx in
+                                        if csvHasHeader && idx < csvHeaders.count {
+                                            Text(csvHeaders[idx]).tag(idx)
+                                        } else {
+                                            Text("Column \(idx)").tag(idx)
+                                        }
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                
+                                Button("Generate Tokens") {
+                                    generateTokensFromSelectedColumn()
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(csvRows.isEmpty)
+                                
+                                Button("Apply Column to Selection") {
+                                    generateTokensFromSelectedColumn()
+                                    applyCSVSelection()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(csvRows.isEmpty)
+                            }
+                            
+                            // Preview list with toggles to include/exclude rows — delegated to a small subview to avoid SwiftUI overload ambiguity
+                            CSVPreviewView(csvRows: csvRows, csvRowIncluded: $csvRowIncluded, csvSelectedColumnIndex: csvSelectedColumnIndex)
+                                .frame(maxHeight: 200)
+                            
+                            // Token preview and manual edit/remove
+                            if !csvComputerIdentifiers.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text("Token preview (") + Text("\(csvComputerIdentifiers.count)").font(.caption).foregroundColor(.secondary) + Text(")")
+                                        Spacer()
+                                        Button("Regenerate Tokens") {
+                                            generateTokensFromSelectedColumn()
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
+                                    
+                                    ScrollView(.vertical, showsIndicators: true) {
+                                        LazyVStack(alignment: .leading, spacing: 6) {
+                                            ForEach(csvComputerIdentifiers, id: \.self) { token in
+                                                HStack(spacing: 8) {
+                                                    Text(token)
+                                                        .font(.caption)
+                                                        .lineLimit(1)
+                                                        .truncationMode(.middle)
+                                                    Spacer()
+                                                    Button(action: {
+                                                        // remove this token
+                                                        csvComputerIdentifiers.removeAll(where: { $0 == token })
+                                                    }) {
+                                                        Image(systemName: "trash")
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
+                                                .padding(.vertical, 2)
+                                            }
+                                        }
+                                        .padding(.vertical, 4)
+                                    }
+                                    .frame(maxHeight: 140)
+                                }
+                                .padding(.top, 6)
+                            }
+                        }
+                    }
+                    
+                    //              ##########################################################################
+                    //              New Computer Name to SELECTION
+                    //              ##########################################################################
+                    
+                    LazyVGrid(columns: layout.columnsFlex, spacing: 20) {
+                        
+                        HStack {
+                            TextField("New Computer Name", text: $newComputerName)
+                                .textSelection(.enabled)
+                            
+                            Button(action: {
+                                progress.showProgress()
+                                progress.waitForABit()
+                                print("Set showProgressView to true")
+                                print(progress.showProgressView)
+                                print("Check processingComplete")
+                                print(String(describing: networkController.processingComplete))
+                                print("Running:processDeleteComputers")
+                                networkController.processUpdateComputerName(selection: selection, server: server, authToken: networkController.authToken, resourceType: ResourceType.computerDetailed, computerName: newComputerName)
+                            }) {
+                                Text("Name Selections")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                        .shadow(color: .gray, radius: 2, x: 0, y: 2)
+                    }
+                }
+                //                }
                 //                .padding()
                 
                 Divider()
@@ -390,7 +388,9 @@ struct ComputersBasicTableView: View {
                 //              Department
                 //              ##########################################################################
                 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250)), GridItem(.flexible())]) {
+                //                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250)), GridItem(.flexible())]) {
+                
+                DisclosureGroup("Tools") {
                     VStack(alignment: .leading) {
                         HStack {
                             TextField("Filter Departments", text: $departmentFilterText)
@@ -413,29 +413,29 @@ struct ComputersBasicTableView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.blue)
-                        }
-                        
-                        Picker(selection: $selectionDepartmentId, label: Text("Department:").bold()) {
-                            Text("").tag("")
-                            ForEach(filteredDepartments, id: \.self) { department in
-                                Text(String(describing: department.name)).tag(department.id)
-                            }
-                        }
-                        
-                        
-                        //  ##########################################################################
-                        //  Commands
-                        //  ##########################################################################
-                        
-                        HStack {
+                            //                        }
                             
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 30)), GridItem(.flexible())]) {
-                                Picker("Commands", selection: $selectedCommand) {
-                                    ForEach(pushController.flushCommands, id: \.self) {
-                                        Text(String(describing: $0))
-                                    }
+                            Picker(selection: $selectionDepartmentId, label: Text("Department:").bold()) {
+                                Text("").tag("")
+                                ForEach(filteredDepartments, id: \.self) { department in
+                                    Text(String(describing: department.name)).tag(department.id)
                                 }
                             }
+                            
+                            
+                            //  ##########################################################################
+                            //  Commands
+                            //  ##########################################################################
+                            
+                            //                        HStack {
+                            
+                            //                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 30)), GridItem(.flexible())]) {
+                            Picker("Commands", selection: $selectedCommand) {
+                                ForEach(pushController.flushCommands, id: \.self) {
+                                    Text(String(describing: $0))
+                                }
+                            }
+                            //                            }
                             
                             Button("Flush Commands") {
                                 
@@ -453,163 +453,153 @@ struct ComputersBasicTableView: View {
                         }
                     }
                     
-                }
-                
-                
-                
-                
-                
-                
-                
-                
-                
-                
-                
-                //              ##########################################################################
-                //              Selections
-                //              ##########################################################################
-                
-                
-                //              ##########################################################################
-                //              Computer Group Picker
-                //              ##########################################################################
-                
-                Divider()
-                
-                //  ##########################################################################
-                //  processUpdateAddComputersToGroup
-                //  ##########################################################################
-                
-                HStack {
-                    Button(action: {
-                        
-                        progress.showProgress()
-                        progress.waitForABit()
-                        
-                        // Call the real update group function and show progress
-                        guard let compGroup = selectionCompGroup else {
-                            // No group selected - nothing to do
-                            return
-                        }
-                        
-                        // Request group members XML then call addMultipleComputersToGroup when the XML is available.
-                        Task {
-                            xmlController.getGroupMembersXML(server: server, groupId: compGroup.id, authToken: networkController.authToken)
-                            
-                            // wait for the xmlController to populate computerGroupMembersXML (timeout after ~3s)
-                            var attempts = 0
-                            while xmlController.computerGroupMembersXML.isEmpty && attempts < 15 {
-                                try? await Task.sleep(nanoseconds: 200_000_000) // 0.2s
-                                attempts += 1
-                            }
-                            
-                            if xmlController.computerGroupMembersXML.isEmpty {
-                                print("Warning: did not receive group members XML in time; proceeding with whatever XML is available")
-                            } else {
-                                print("Got groupMembers XML")
-                            }
-                            
-                            xmlController.addMultipleComputersToGroupOld(xmlContent: xmlController.computerGroupMembersXML,
-                                                                         computers: selection,
-                                                                         authToken: networkController.authToken,
-                                                                         groupId: String(compGroup.id),
-                                                                         resourceType: ResourceType.computerGroup,
-                                                                         server: server)
-                        }
-                        
-                    }) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "arrow.clockwise")
-                            Text("Add Selection To Group")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.blue)
+                    //              ##########################################################################
+                    //              Selections
+                    //              ##########################################################################
                     
-                    HStack(spacing: 1) {
-                        TextField("Filter", text: $computerGroupFilter)
-                        Picker(selection: $selectionCompGroup, label: Text("Group:").bold()) {
-                            // Provide an explicit nil tag so the optional selection has a matching tag
-                            Text("Select...").tag(nil as ComputerGroup?)
-                            ForEach(networkController.allComputerGroups.filter({ computerGroupFilter.isEmpty ? true : $0.name.contains(computerGroupFilter) }), id: \.self) { group in
-                                Text(group.name)
-                                    .tag(group as ComputerGroup?)
-                            }
-                        }
-                        .onAppear {
-                            if let first = networkController.allComputerGroups.first {
-                                selectionCompGroup = first
-                            } else {
-                                selectionCompGroup = nil
-                            }
-                        }
-                    }
-                  Spacer()
-                }
-                .padding()
-            }
-            
-            Divider()
-            
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Update Extension Attribute")
-                    .font(.headline)
-                    .foregroundColor(.primary)
-                
-                HStack {
-                    VStack(alignment: .leading) {
-                        TextField("Filter Extension Attributes", text: $eaFilterText)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 300)
-                    }
                     
-                    Text("Extension Attribute:")
-                    Picker("", selection: $selectedEAName) {
-                        // Provide an explicit empty-string tag so the selection's initial empty string matches
-                        Text("Select...").tag("")
-                        ForEach(filteredEAs, id: \.self) { ea in
-                            Text(ea.name).tag(ea.name)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                }
-                
-                HStack {
-                    Text("Value:")
-                    TextField("EA Value", text: $eaValue)
-                        .textFieldStyle(.roundedBorder)
-                }
-                
-                
-                Button(action: {
-                    progress.showProgress()
-                    progress.waitForABit()
-                    Task {
-                        do {
-                            try await extensionAttributeController.updateComputerEAValueMultipleComputers(
-                                server: server,
-                                authToken: networkController.authToken,
-                                computerIds: selection,
-                                extAttName: selectedEAName,
-                                updateValue: eaValue
-                            )
-                        } catch {
-                            print("Failed to update EA: \(error)")
-                        }
-                    }
-                }) {
+                    //              ##########################################################################
+                    //              Computer Group Picker
+                    //              ##########################################################################
+                    
+                    Divider()
+                    
+                    //  ##########################################################################
+                    //  processUpdateAddComputersToGroup
+                    //  ##########################################################################
+                    
                     HStack {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                        Text("Update EA Value for \(selection.count) computers")
+                        Button(action: {
+                            
+                            progress.showProgress()
+                            progress.waitForABit()
+                            
+                            // Call the real update group function and show progress
+                            guard let compGroup = selectionCompGroup else {
+                                // No group selected - nothing to do
+                                return
+                            }
+                            
+                            // Request group members XML then call addMultipleComputersToGroup when the XML is available.
+                            Task {
+                                xmlController.getGroupMembersXML(server: server, groupId: compGroup.id, authToken: networkController.authToken)
+                                
+                                // wait for the xmlController to populate computerGroupMembersXML (timeout after ~3s)
+                                var attempts = 0
+                                while xmlController.computerGroupMembersXML.isEmpty && attempts < 15 {
+                                    try? await Task.sleep(nanoseconds: 200_000_000) // 0.2s
+                                    attempts += 1
+                                }
+                                
+                                if xmlController.computerGroupMembersXML.isEmpty {
+                                    print("Warning: did not receive group members XML in time; proceeding with whatever XML is available")
+                                } else {
+                                    print("Got groupMembers XML")
+                                }
+                                
+                                xmlController.addMultipleComputersToGroupOld(xmlContent: xmlController.computerGroupMembersXML,
+                                                                             computers: selection,
+                                                                             authToken: networkController.authToken,
+                                                                             groupId: String(compGroup.id),
+                                                                             resourceType: ResourceType.computerGroup,
+                                                                             server: server)
+                            }
+                            
+                        }) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "arrow.clockwise")
+                                Text("Add Selection To Group")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                        
+                        HStack(spacing: 1) {
+                            TextField("Filter", text: $computerGroupFilter)
+                            Picker(selection: $selectionCompGroup, label: Text("Group:").bold()) {
+                                // Provide an explicit nil tag so the optional selection has a matching tag
+                                Text("Select...").tag(nil as ComputerGroup?)
+                                ForEach(networkController.allComputerGroups.filter({ computerGroupFilter.isEmpty ? true : $0.name.contains(computerGroupFilter) }), id: \.self) { group in
+                                    Text(group.name)
+                                        .tag(group as ComputerGroup?)
+                                }
+                            }
+                            .onAppear {
+                                if let first = networkController.allComputerGroups.first {
+                                    selectionCompGroup = first
+                                } else {
+                                    selectionCompGroup = nil
+                                }
+                            }
+                        }
+                        Spacer()
                     }
+                    .padding()
+                    //                }
+                    
+                    Divider()
+                    
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Update Extension Attribute")
+                            .font(.headline)
+                            .foregroundColor(.primary)
+                        
+                        HStack {
+                            VStack(alignment: .leading) {
+                                TextField("Filter Extension Attributes", text: $eaFilterText)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(maxWidth: 300)
+                            }
+                            
+                            Text("Extension Attribute:")
+                            Picker("", selection: $selectedEAName) {
+                                // Provide an explicit empty-string tag so the selection's initial empty string matches
+                                Text("Select...").tag("")
+                                ForEach(filteredEAs, id: \.self) { ea in
+                                    Text(ea.name).tag(ea.name)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                        }
+                        
+                        HStack {
+                            Text("Value:")
+                            TextField("EA Value", text: $eaValue)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        
+                        
+                        Button(action: {
+                            progress.showProgress()
+                            progress.waitForABit()
+                            Task {
+                                do {
+                                    try await extensionAttributeController.updateComputerEAValueMultipleComputers(
+                                        server: server,
+                                        authToken: networkController.authToken,
+                                        computerIds: selection,
+                                        extAttName: selectedEAName,
+                                        updateValue: eaValue
+                                    )
+                                } catch {
+                                    print("Failed to update EA: \(error)")
+                                }
+                            }
+                        }) {
+                            HStack {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                Text("Update EA Value for \(selection.count) computers")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                        .disabled(selectedEAName.isEmpty || selection.isEmpty)
+                    }
+                    .padding()
+                    .background(Color.gray.opacity(0.1))
+                    .cornerRadius(8)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.blue)
-                .disabled(selectedEAName.isEmpty || selection.isEmpty)
             }
-            .padding()
-            .background(Color.gray.opacity(0.1))
-            .cornerRadius(8)
                        
 //        #if os(macOS)
          
@@ -618,7 +608,6 @@ struct ComputersBasicTableView: View {
             //              ##########################################################################
             //              Progress view
             //              ##########################################################################
-            
             
             if progress.showProgressView == true {
                 
@@ -633,7 +622,8 @@ struct ComputersBasicTableView: View {
                 Text("")
                 
             }
-                }
+        }
+        .padding()
             
         .onAppear {
             
