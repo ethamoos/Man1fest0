@@ -1214,12 +1214,13 @@ struct PolicySearchView: View {
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            replacePoliciesSection
+            xmlFindReplaceSection
+            
 
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            xmlFindReplaceSection
+            replacePoliciesSection
         }
     }
 
@@ -1322,76 +1323,8 @@ struct PolicySearchView: View {
                                                         details: "Exporting \(total) policies to Downloads"
                                                     )
     }
-
-    // -- Replace Policies from XML Files -------------------------------
-    @ViewBuilder
-    private var replacePoliciesSection: some View {
-                                        VStack(alignment: .leading, spacing: 8) {
-                                            HStack(spacing: 6) {
-                                                Image(systemName: "arrow.up.doc.fill")
-                                                    .foregroundColor(.purple)
-                                                Text("Replace Policies from XML")
-                                                    .font(.headline)
-                                            }
-                                            Text("Select one or more XML files. These can be uploaded to replace the policy whose ID matches the filename (e.g. 12345.xml → policy 12345).")
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                            HStack(spacing: 12) {
-                                                Button {
-                                                    Task { @MainActor in
-                                                        let files = policyBrain.showOpenPanelForXMLFiles()
-                                                        guard !files.isEmpty else { return }
-                                                        progress.showProgress()
-                                                        policyBrain.replacePolicies(
-                                                            from: files,
-                                                            server: server,
-                                                            authToken: networkController.authToken
-                                                        )
-                                                        progress.waitForABit()
-                                                    }
-                                                } label: {
-                                                    Label("Upload Replacements…", systemImage: "arrow.up.doc")
-                                                }
-                                                .buttonStyle(.borderedProminent)
-                                                .tint(.purple)
-                                                .disabled(policyBrain.replacePoliciesInProgress)
-
-                                                if policyBrain.replacePoliciesInProgress {
-                                                    ProgressView().scaleEffect(0.75)
-                                                    Text("Replacing…")
-                                                        .font(.caption)
-                                                        .foregroundColor(.secondary)
-                                                }
-                                            }
-
-                                            // Per-file result summary
-                                            if !policyBrain.replacePoliciesResults.isEmpty {
-                                                VStack(alignment: .leading, spacing: 4) {
-                                                    ForEach(policyBrain.replacePoliciesResults) { result in
-                                                        HStack(spacing: 6) {
-                                                            Image(systemName: result.success
-                                                                  ? "checkmark.circle.fill"
-                                                                  : "xmark.circle.fill")
-                                                                .foregroundColor(result.success ? .green : .red)
-                                                                .font(.caption)
-                                                            Text(result.message)
-                                                                .font(.caption)
-                                                                .foregroundColor(result.success ? .primary : .red)
-                                                        }
-                                                    }
-                                                }
-                                                .padding(8)
-                                                .background(
-                                                    RoundedRectangle(cornerRadius: 8)
-                                                        .fill(Color.secondary.opacity(0.08))
-                                                )
-                                            }
-                                        }
-                                        .padding(.horizontal)
-                                        .padding(.bottom, 12)
-    }
-
-    // -- XML Find & Replace ---------------------------------------------
+    
+    // -- Find & Replace in XML---------------------------------------------
     @ViewBuilder
     private var xmlFindReplaceSection: some View {
                                         // ── XML Find & Replace ────────────────────
@@ -1399,7 +1332,7 @@ struct PolicySearchView: View {
                                             HStack(spacing: 6) {
                                                 Image(systemName: "text.magnifyingglass")
                                                     .foregroundColor(.teal)
-                                                Text("XML Find & Replace")
+                                                Text("Find & Replace in XML")
                                                     .font(.headline)
                                             }
                                             Text("Select XML files or a folder, preview matches, then apply the replacement.")
@@ -1696,6 +1629,76 @@ struct PolicySearchView: View {
                                 }
                                 .padding()
     }
+
+    // -- Upload Replacement Policies from XML Files -------------------------------
+    @ViewBuilder
+    private var replacePoliciesSection: some View {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: "arrow.up.doc.fill")
+                                                    .foregroundColor(.purple)
+                                                Text("Upload Replacement Policies")
+                                                    .font(.headline)
+                                            }
+                                            Text("Select one or more XML files. These can be uploaded to replace the policy whose ID matches the filename (e.g. 12345.xml → policy 12345).")
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                            HStack(spacing: 12) {
+                                                Button {
+                                                    Task { @MainActor in
+                                                        let files = policyBrain.showOpenPanelForXMLFiles()
+                                                        guard !files.isEmpty else { return }
+                                                        progress.showProgress()
+                                                        policyBrain.replacePolicies(
+                                                            from: files,
+                                                            server: server,
+                                                            authToken: networkController.authToken
+                                                        )
+                                                        progress.waitForABit()
+                                                    }
+                                                } label: {
+                                                    Label("Upload Replacements…", systemImage: "arrow.up.doc")
+                                                }
+                                                .buttonStyle(.borderedProminent)
+                                                .tint(.purple)
+                                                .disabled(policyBrain.replacePoliciesInProgress)
+
+                                                if policyBrain.replacePoliciesInProgress {
+                                                    ProgressView().scaleEffect(0.75)
+                                                    Text("Replacing…")
+                                                        .font(.caption)
+                                                        .foregroundColor(.secondary)
+                                                }
+                                            }
+
+                                            // Per-file result summary
+                                            if !policyBrain.replacePoliciesResults.isEmpty {
+                                                VStack(alignment: .leading, spacing: 4) {
+                                                    ForEach(policyBrain.replacePoliciesResults) { result in
+                                                        HStack(spacing: 6) {
+                                                            Image(systemName: result.success
+                                                                  ? "checkmark.circle.fill"
+                                                                  : "xmark.circle.fill")
+                                                                .foregroundColor(result.success ? .green : .red)
+                                                                .font(.caption)
+                                                            Text(result.message)
+                                                                .font(.caption)
+                                                                .foregroundColor(result.success ? .primary : .red)
+                                                        }
+                                                    }
+                                                }
+                                                .padding(8)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 8)
+                                                        .fill(Color.secondary.opacity(0.08))
+                                                )
+                                            }
+                                        }
+                                        .padding(.horizontal)
+                                        .padding(.bottom, 12)
+    }
+
+  
 
     // -- Icons tab --------------------------------------------------------
     @ViewBuilder
