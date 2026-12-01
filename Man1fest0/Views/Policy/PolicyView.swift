@@ -41,7 +41,8 @@ struct PolicyView: View {
     //    SELECTIONS
     //    ########################################################################################
     
-    @State private var selection: Policy = Policy(name: "")
+    // ID-based selection survives list refreshes and supports restore when returning to this view.
+    @State private var selection = Set<Int>()
     
     @State var searchText = ""
     // Focus state for the search field, used so Cmd-F can jump straight to search.
@@ -72,6 +73,7 @@ struct PolicyView: View {
 #endif
                                 .foregroundColor(.blue)
                             }
+                            .tag(policy.jamfId ?? -1)
                         }
 #if os(macOS)
                         .frame(minWidth: 300, maxWidth: .infinity)
@@ -125,6 +127,17 @@ struct PolicyView: View {
                         }
                         .searchable(text: $searchText)
                         .searchFocusedCompat($searchFieldFocused)
+                        .onChange(of: selection) { newSelection in
+                            // Persist the user's last policy choice so it can be restored later.
+                            networkController.lastSelectedPolicyJamfId = newSelection.first
+                        }
+                        .onAppear {
+                            applyRememberedPolicySelection()
+                        }
+                        .onChange(of: networkController.policies) { _ in
+                            // Re-apply once policy data is refreshed/loaded asynchronously.
+                            applyRememberedPolicySelection()
+                        }
                         
                         Text("\(networkController.policies.count) total policies")
                             .toolbar {
@@ -180,6 +193,14 @@ struct PolicyView: View {
     
     private func getAllPolicies() {
         print("Clicking Button")
+    }
+
+    private func applyRememberedPolicySelection() {
+        guard let remembered = networkController.lastSelectedPolicyJamfId else { return }
+        guard networkController.policies.contains(where: { $0.jamfId == remembered }) else { return }
+        if selection != [remembered] {
+            selection = [remembered]
+        }
     }
     
     var searchResults: [Policy] {

@@ -71,6 +71,17 @@ struct ScriptsView: View {
                     //              ################################################################################
                     
                     .searchable(text: $searchText)
+                    .onChange(of: selection) { newSelection in
+                        // Persist user's script context across navigation.
+                        networkController.lastSelectedScriptJamfId = newSelection.first
+                    }
+                    .onAppear {
+                        applyRememberedScriptSelection()
+                    }
+                    .onChange(of: networkController.scripts) { _ in
+                        // Re-apply once async loads/refreshes complete.
+                        applyRememberedScriptSelection()
+                    }
                     .onChange(of: searchText) { newValue in
                         // debounce updates to the query used for filtering
                         searchDebouncer.debounce(interval: 0.35) {
@@ -143,6 +154,7 @@ struct ScriptsView: View {
             networkController.separationLine()
             print("ScriptsView appeared.")
             print(networkController.scripts.count)
+            applyRememberedScriptSelection()
             
             if networkController.scripts.count == 0 {
                       print("Fetching scripts")
@@ -176,6 +188,14 @@ struct ScriptsView: View {
             return networkController.scripts
         } else {
             return networkController.scripts.filter { $0.name.lowercased().contains(query.lowercased())}
+        }
+    }
+
+    private func applyRememberedScriptSelection() {
+        guard let remembered = networkController.lastSelectedScriptJamfId else { return }
+        guard networkController.scripts.contains(where: { $0.jamfId == remembered }) else { return }
+        if selection != [remembered] {
+            selection = [remembered]
         }
     }
 }

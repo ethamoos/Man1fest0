@@ -656,6 +656,25 @@ extension NetBrain {
 
     @Published var selectedSimpleComputer: Computer = Computer(id: 0, name: "")
     @Published var selectedCategory: Category = Category(jamfId: 0, name: "")
+    // Remember sidebar detail selections so switching between sections restores context.
+    @Published var lastSelectedPolicyJamfId: Int? = nil {
+        didSet {
+            if let value = lastSelectedPolicyJamfId {
+                UserDefaults.standard.set(value, forKey: "lastSelectedPolicyJamfId")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "lastSelectedPolicyJamfId")
+            }
+        }
+    }
+    @Published var lastSelectedScriptJamfId: Int? = nil {
+        didSet {
+            if let value = lastSelectedScriptJamfId {
+                UserDefaults.standard.set(value, forKey: "lastSelectedScriptJamfId")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "lastSelectedScriptJamfId")
+            }
+        }
+    }
 
     
     //  #############################################################################
@@ -732,6 +751,12 @@ extension NetBrain {
         // load concurrency setting (default to 4)
         let persistedConcurrency = UserDefaults.standard.integer(forKey: "policyFetchConcurrency")
         self.policyFetchConcurrency = persistedConcurrency > 0 ? persistedConcurrency : 4
+        if UserDefaults.standard.object(forKey: "lastSelectedPolicyJamfId") != nil {
+            self.lastSelectedPolicyJamfId = UserDefaults.standard.integer(forKey: "lastSelectedPolicyJamfId")
+        }
+        if UserDefaults.standard.object(forKey: "lastSelectedScriptJamfId") != nil {
+            self.lastSelectedScriptJamfId = UserDefaults.standard.integer(forKey: "lastSelectedScriptJamfId")
+        }
         print("NetBrain initialized: policyRequestDelay = \(self.policyRequestDelay) seconds (\(formatDuration(self.policyRequestDelay)))")
     }
 
