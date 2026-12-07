@@ -285,40 +285,56 @@ struct CreateBulkTriggerPolicyTabView: View {
             ensureDefaultCategorySelection()
         }
         .sheet(isPresented: $showPayloadEditor) {
-            NavigationView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(creationPreviewText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+            // NOTE: Don't wrap this in NavigationView - on macOS that renders a
+            // sidebar/split layout inside the sheet and clips the Cancel/Submit row.
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Review Request Payload")
+                    .font(.title2)
+                    .fontWeight(.semibold)
 
-                    Picker("Payload Format", selection: $payloadFormat) {
-                        ForEach(PayloadEditorFormat.allCases) { format in
-                            Text(format.rawValue).tag(format)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                Text(creationPreviewText)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
 
-                    TextEditor(text: activePayloadTextBinding)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(minHeight: 420)
-                        .border(Color.secondary.opacity(0.25))
-
-                    HStack {
-                        Spacer()
-                        Button("Cancel", role: .cancel) {
-                            showPayloadEditor = false
-                        }
-                        Button("Submit") {
-                            Task { await createBulkPolicy() }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(isWorking)
+                Picker("Payload Format", selection: $payloadFormat) {
+                    ForEach(PayloadEditorFormat.allCases) { format in
+                        Text(format.rawValue).tag(format)
                     }
                 }
-                .padding()
-                .navigationTitle("Review Request Payload")
+                .pickerStyle(.segmented)
+
+                TextEditor(text: activePayloadTextBinding)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(minHeight: 200, maxHeight: .infinity)
+                    .border(Color.secondary.opacity(0.25))
+
+                Divider()
+
+                HStack {
+                    if isWorking {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Submitting…")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button("Cancel", role: .cancel) {
+                        showPayloadEditor = false
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    Button {
+                        Task { await createBulkPolicy() }
+                    } label: {
+                        Label("Submit Policy", systemImage: "paperplane.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isWorking)
+                }
             }
-            .frame(minWidth: 900, minHeight: 680)
+            .padding()
+            .frame(minWidth: 800, idealWidth: 950, minHeight: 480, idealHeight: 640)
         }
         .sheet(item: $createdPolicyForSheet) { policy in
             PolicyDetailView(server: server, policy: policy, policyID: policy.jamfId ?? 0)
