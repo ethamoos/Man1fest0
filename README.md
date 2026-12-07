@@ -37,3 +37,19 @@ Bulk Actions
 * Check for packages not used in any policies in Jamf and delete them from a single screen
 * Check for scripts not used in any policies in Jamf and delete them from a single screen
 
+
+⚠️ Important – Use at Your Own Risk
+------------------------------------------------------------------------------------------------------------------------
+Man1fest0 can modify and **permanently delete** data on your Jamf Pro server, including in bulk. Always keep
+tested backups, test in a non-production environment first, and only use it against systems you are authorised
+to administer. The software is provided "as is" without warranty, and the author accepts no liability for data
+loss or damage arising from its use or misuse, to the extent permitted by law.
+
+Man1fest0 is an independent project and is not affiliated with, endorsed by or supported by Jamf or Apple.
+
+Licence
+------------------------------------------------------------------------------------------------------------------------
+* Source code: [MIT License](LICENSE)
+* Disclaimer and acceptable use: [DISCLAIMER.md](DISCLAIMER.md)
+* App Store distribution: [End User Licence Agreement](Documents/EULA.md)
+
