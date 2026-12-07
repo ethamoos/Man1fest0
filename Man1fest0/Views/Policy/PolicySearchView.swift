@@ -1214,13 +1214,12 @@ struct PolicySearchView: View {
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            xmlFindReplaceSection
-            
+            replacePoliciesSection
 
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            replacePoliciesSection
+            xmlFindReplaceSection
         }
     }
 
@@ -1234,7 +1233,7 @@ struct PolicySearchView: View {
                                                 Text("Export Policies")
                                                     .font(.headline)
                                             }
-                                            Text("Downloads each selected policy as an individual \(exportFormat.displayName) file to your Downloads folder.")
+                                            Text("Downloads each selected policy as an individual \(exportFormat.displayName) file into a new folder (named after the search string plus a timestamp) in your Downloads folder.")
                                                 .font(.caption)
                                                 .foregroundColor(.secondary)
 
@@ -1269,6 +1268,7 @@ struct PolicySearchView: View {
                                                     guard !ids.isEmpty else { return }
                                                     let chosenFormat = exportFormat
                                                     let total = ids.count
+                                                    let exportFolderName = makeExportFolderName()
                                                     progress.showProgress()
 
                                                     // Track completions so a single "Download Complete"
@@ -1285,7 +1285,8 @@ struct PolicySearchView: View {
                                                             server: server,
                                                             authToken: networkController.authToken,
                                                             format: chosenFormat,
-                                                            notifyOnCompletion: false
+                                                            notifyOnCompletion: false,
+                                                            subfolder: exportFolderName
                                                         ) { path, error in
                                                             if let path {
                                                                 print("Exported policy \(pid) to: \(path)")
@@ -1310,7 +1311,7 @@ struct PolicySearchView: View {
                                                                     networkController.messageStore?.show(
                                                                         "\(chosenFormat.displayName) export complete",
                                                                         level: .success,
-                                                                        details: "\(savedPaths.count) of \(total) policies saved to Downloads"
+                                                                        details: "\(savedPaths.count) of \(total) policies saved to Downloads/\(exportFolderName)"
                                                                     )
                                                                 }
                                                             }
@@ -1320,8 +1321,25 @@ struct PolicySearchView: View {
                                                     networkController.messageStore?.show(
                                                         "\(chosenFormat.displayName) export started",
                                                         level: .info,
-                                                        details: "Exporting \(total) policies to Downloads"
+                                                        details: "Exporting \(total) policies to Downloads/\(exportFolderName)"
                                                     )
+    }
+
+    /// Builds the export folder name: "<search string>_<yyyy-MM-dd_HH-mm-ss>".
+    /// Characters not valid in file names are replaced; falls back to "Policies" when the search is empty.
+    private func makeExportFolderName() -> String {
+        let trimmed = searchString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
+        var base = trimmed.components(separatedBy: invalid).joined(separator: "_")
+        // Avoid hidden folders / relative path components
+        while base.hasPrefix(".") { base.removeFirst() }
+        if base.isEmpty { base = "Policies" }
+        if base.count > 100 { base = String(base.prefix(100)) }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return "\(base)_\(formatter.string(from: Date()))"
     }
     
     // -- Find & Replace in XML---------------------------------------------
@@ -1638,9 +1656,10 @@ struct PolicySearchView: View {
                                                 Image(systemName: "arrow.up.doc.fill")
                                                     .foregroundColor(.purple)
                                                 Text("Upload Replacement Policies")
-                                                    .font(.headline)
+                                                    .font(.subheadline)
+                                                    .fontWeight(.semibold)
                                             }
-                                            Text("Select one or more XML files. These can be uploaded to replace the policy whose ID matches the filename (e.g. 12345.xml → policy 12345).")
+                                            Text("Select one or more XML files. These can be uploaded to replace the policy whose ID matches the filename (e.g. 12345.xml → policy 12345)")
                                                 .font(.caption)
                                                 .foregroundColor(.secondary)
                                             HStack(spacing: 12) {
