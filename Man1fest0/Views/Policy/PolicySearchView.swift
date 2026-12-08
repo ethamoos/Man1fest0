@@ -1245,12 +1245,12 @@ struct PolicySearchView: View {
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            replacePoliciesSection
+            xmlFindReplaceSection
 
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            xmlFindReplaceSection
+            replacePoliciesSection
         }
     }
 
