@@ -136,6 +136,7 @@ struct PolicySearchView: View {
     @State var policyName = ""
     @State var policyID: Int = 0
     @State private var selectedResourceType = ResourceType.policyDetail
+    @State private var shouldAutoRefreshAfterReplaceUpload: Bool = false
     
     
     @State var newSelfServiceName = ""
@@ -563,6 +564,19 @@ struct PolicySearchView: View {
         .onReceive(NotificationCenter.default.publisher(for: .toggleActionsPanel)) { _ in
             showActionsPanel.toggle()
         }
+        .onChange(of: policyBrain.replacePoliciesInProgress) { inProgress in
+            // Auto-refresh once replacement uploads complete.
+            if !inProgress && shouldAutoRefreshAfterReplaceUpload {
+                shouldAutoRefreshAfterReplaceUpload = false
+                networkController.messageStore?.show(
+                    "Replacement upload complete",
+                    level: .success,
+                    details: "Refreshing policy data to show latest server changes.",
+                    showSpinner: true
+                )
+                refreshRawDataSource()
+            }
+        }
     }
 
     // MARK: - onAppear (extracted so `body` stays small enough for the type-checker)
@@ -657,6 +671,22 @@ struct PolicySearchView: View {
                 .tint(.green)
                 .buttonStyle(.borderedProminent)
                 .shadow(color: .gray, radius: 2, x: 0, y: 2)
+
+                // Always-visible manual refresh for policy/detailed search data.
+                Button(action: { refreshRawDataSource() }) {
+                    HStack(spacing: 6) {
+                        if networkController.isFetchingDetailedPolicies {
+                            ProgressView().scaleEffect(0.7)
+                        } else {
+                            Image(systemName: "arrow.clockwise.circle.fill")
+                        }
+                        Text("Refresh Policy Data")
+                    }
+                }
+                .tint(.blue)
+                .buttonStyle(.borderedProminent)
+                .disabled(networkController.isFetchingDetailedPolicies)
+                .help("Re-fetch detailed policy data from the server and rebuild the search index.")
                 //                    .help("Export policy summary data to a CSV file.")
                 Spacer()
             }
@@ -791,15 +821,16 @@ struct PolicySearchView: View {
                             Button(action: { refreshRawDataSource() }) {
                                 HStack(spacing: 4) {
                                     if networkController.isFetchingDetailedPolicies {
-                                        ProgressView().scaleEffect(0.6)
+                                        ProgressView().scaleEffect(0.7)
                                     } else {
-                                        Image(systemName: "arrow.clockwise")
+                                        Image(systemName: "arrow.clockwise.circle.fill")
                                     }
                                     Text("Refresh Data")
                                 }
                             }
                             .font(.caption)
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.borderedProminent)
+                            .tint(.blue)
                             .disabled(networkController.isFetchingDetailedPolicies || isBuildingRawDataCache)
                             .help("Re-fetch detailed policy data from the server and rebuild the raw search index. Use this if data you know exists isn't showing up.")
                         }
@@ -1667,6 +1698,7 @@ struct PolicySearchView: View {
                                                     Task { @MainActor in
                                                         let files = policyBrain.showOpenPanelForXMLFiles()
                                                         guard !files.isEmpty else { return }
+                                                        shouldAutoRefreshAfterReplaceUpload = true
                                                         progress.showProgress()
                                                         policyBrain.replacePolicies(
                                                             from: files,
