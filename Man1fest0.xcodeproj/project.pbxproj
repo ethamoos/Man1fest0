@@ -190,6 +190,7 @@
 		A8C1E2612EC3AB6800DEDBF8 /* Breakout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Breakout.swift; sourceTree = "<group>"; };
 		A8C4EAC52D53BB610022E0ED /* ComputerExtAttDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComputerExtAttDetailView.swift; sourceTree = "<group>"; };
 		A8C4EAC82D53BDD10022E0ED /* EaBrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EaBrain.swift; sourceTree = "<group>"; };
+		A8D4715030CC29B500A078CB /* ReleaseNotes.MD */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.MD; sourceTree = "<group>"; };
 		A8DD6B3A2A13CA890098563C /* ComputerBasicActionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComputerBasicActionView.swift; sourceTree = "<group>"; };
 		A8DECD592BD7FA2700D79A11 /* Layout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Layout.swift; sourceTree = "<group>"; };
 		A8DECD5D2BD999AE00D79A11 /* BackgroundTasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTasks.swift; sourceTree = "<group>"; };
@@ -564,6 +565,7 @@
 			children = (
 				E4CE363B29D1C43100533707 /* Man1fest0 */,
 				E4CE363A29D1C43100533707 /* Products */,
+				A8D4715030CC29B500A078CB /* ReleaseNotes.MD */,
 			);
 			sourceTree = "<group>";
 		};
@@ -609,6 +611,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E4CE364829D1C43200533707 /* Build configuration list for PBXNativeTarget "Man1fest0" */;
 			buildPhases = (
+				A8F5A6D52F8FF00100A1B2C3 /* Auto Increment Build Number */,
 				E4CE363529D1C43100533707 /* Sources */,
 				E4CE363629D1C43100533707 /* Frameworks */,
 				E4CE363729D1C43100533707 /* Resources */,
@@ -687,6 +690,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A8F5A6D52F8FF00100A1B2C3 /* Auto Increment Build Number */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Auto Increment Build Number";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"${XCODE_RUNNING_FOR_PREVIEWS:-0}\" = \"1\" ]; then\n  exit 0\nfi\n\nif [ \"$ACTION\" != \"install\" ]; then\n  exit 0\nfi\n\nif [ \"$CONFIGURATION\" != \"Release\" ]; then\n  exit 0\nfi\n\n# Increment build number only for Release archive/install builds.\nxcrun agvtool next-version -all\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		E4CE363529D1C43100533707 /* Sources */ = {
@@ -936,7 +960,7 @@
 				CODE_SIGN_ENTITLEMENTS = Man1fest0/Man1fest0.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1.88.1;
+				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Man1fest0/Preview Content\"";
 				DEVELOPMENT_TEAM = T8LP25947P;
@@ -945,6 +969,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Man1fest0/Info.plist;
@@ -973,6 +998,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Debug;
 		};
@@ -984,7 +1010,7 @@
 				CODE_SIGN_ENTITLEMENTS = Man1fest0/Man1fest0.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1.88.1;
+				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Man1fest0/Preview Content\"";
 				DEVELOPMENT_TEAM = T8LP25947P;
@@ -993,6 +1019,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Man1fest0/Info.plist;
@@ -1021,6 +1048,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
 		};

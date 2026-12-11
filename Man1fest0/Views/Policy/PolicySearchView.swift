@@ -161,6 +161,13 @@ struct PolicySearchView: View {
         let room = availableHeight - controlsHeight - minPolicyListHeight - separatorAllowance
         return max(80, min(actionsPanelHeight, room))
     }
+
+    // Prevent tiny measurement jitter from causing repeated layout/update loops.
+    private func setMeasuredHeight(_ value: CGFloat, target: inout CGFloat, epsilon: CGFloat = 0.5) {
+        if Swift.abs(target - value) > epsilon {
+            target = value
+        }
+    }
     
     //  ########################################################################################
     //    SELECTIONS
@@ -476,8 +483,12 @@ struct PolicySearchView: View {
                 .background(
                     GeometryReader { controlsGeo in
                         Color.clear
-                            .onAppear { controlsHeight = controlsGeo.size.height }
-                            .onChange(of: controlsGeo.size.height) { newHeight in controlsHeight = newHeight }
+                            .onAppear {
+                                setMeasuredHeight(controlsGeo.size.height, target: &controlsHeight)
+                            }
+                            .onChange(of: controlsGeo.size.height) { newHeight in
+                                setMeasuredHeight(newHeight, target: &controlsHeight)
+                            }
                     }
                 )
             policyListSection
@@ -492,8 +503,12 @@ struct PolicySearchView: View {
         }
         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         .clipped()
-        .onAppear { availableHeight = geo.size.height }
-        .onChange(of: geo.size.height) { newHeight in availableHeight = newHeight }
+        .onAppear {
+            setMeasuredHeight(geo.size.height, target: &availableHeight)
+        }
+        .onChange(of: geo.size.height) { newHeight in
+            setMeasuredHeight(newHeight, target: &availableHeight)
+        }
         }
         .onAppear(perform: handleOnAppear)
         .onChange(of: searchString) { _ in
@@ -676,9 +691,9 @@ struct PolicySearchView: View {
                 Button(action: { refreshRawDataSource() }) {
                     HStack(spacing: 6) {
                         if networkController.isFetchingDetailedPolicies {
-                            ProgressView().scaleEffect(0.7)
+                            ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
                         } else {
-                            Image(systemName: "arrow.clockwise.circle.fill")
+                            Image(systemName: "arrow.clockwise.circle.fill").frame(width: 14, height: 14)
                         }
                         Text("Refresh Policy Data")
                     }
@@ -821,9 +836,9 @@ struct PolicySearchView: View {
                             Button(action: { refreshRawDataSource() }) {
                                 HStack(spacing: 4) {
                                     if networkController.isFetchingDetailedPolicies {
-                                        ProgressView().scaleEffect(0.7)
+                                        ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
                                     } else {
-                                        Image(systemName: "arrow.clockwise.circle.fill")
+                                        Image(systemName: "arrow.clockwise.circle.fill").frame(width: 14, height: 14)
                                     }
                                     Text("Refresh Data")
                                 }
