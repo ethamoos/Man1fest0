@@ -1351,6 +1351,27 @@ class XmlBrain: ObservableObject {
         print("url is:\(url)")
         print("scriptName is:\(scriptName)")
         print("scriptId is:\(scriptId)")
+        let trimmedScriptId = scriptId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedScriptName = scriptName.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Refuse to send an invalid/placeholder script id.
+        guard let scriptIdInt = Int(trimmedScriptId), scriptIdInt > 0 else {
+            print("addScriptToPolicy - invalid script id '\(trimmedScriptId)' - aborting")
+            self.showUserMessage("No script selected", level: .warning, details: "Select a script before adding it to the policy.")
+            return
+        }
+        // Make sure the document actually belongs to the policy being updated. A stale or
+        // empty document would otherwise produce a <scripts> block without the policy's
+        // existing scripts, and the PUT would remove them.
+        if newPolicyFlag == false {
+            let docPolicyId = xmlContent.root["general"]["id"].string.trimmingCharacters(in: .whitespacesAndNewlines)
+            let targetPolicyId = policyId.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard xmlContent.root.name == "policy", docPolicyId == targetPolicyId else {
+                print("addScriptToPolicy - XML document is for policy '\(docPolicyId)' (root '\(xmlContent.root.name)'), expected '\(targetPolicyId)' - aborting to avoid overwriting existing scripts")
+                self.showUserMessage("Policy data out of date", level: .error,
+                    details: "Could not add \(trimmedScriptName): the loaded policy XML does not match policy \(targetPolicyId). Please refresh and try again.")
+                return
+            }
+        }
         // Always operate on the document passed in (previously this mutated self.aexmlDoc but
         // sent xmlContent, which could diverge).
         var scriptsElement = xmlContent.root["scripts"]
@@ -1363,11 +1384,9 @@ class XmlBrain: ObservableObject {
         for child in scriptsElement.children where child.name == "size" {
             child.removeFromParent()
         }
-        let trimmedScriptId = scriptId.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedScriptName = scriptName.trimmingCharacters(in: .whitespacesAndNewlines)
         // Jamf returns 409 Conflict if the same script is listed twice in a policy.
         let alreadyPresent = scriptsElement.children.contains {
-            $0.name == "script" && $0["id"].string.trimmingCharacters(in: .whitespacesAndNewlines) == trimmedScriptId
+            $0.name == "script" && Int($0["id"].string.trimmingCharacters(in: .whitespacesAndNewlines)) == scriptIdInt
         }
         if alreadyPresent {
             print("addScriptToPolicy - script id \(trimmedScriptId) (\(trimmedScriptName)) is already in policy \(policyId) - not adding duplicate")

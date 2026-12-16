@@ -62,7 +62,23 @@ struct PolicyScriptsTabView: View {
     
     @Binding var computerGroupSelection: Set<ComputerGroup>
     @State private var selection: PolicyScripts? = nil
-    @State var selectedScript: ScriptClassic = ScriptClassic(name: "", jamfId: 0)
+    // Track the selection by Jamf ID rather than by the ScriptClassic value itself.
+    // ScriptClassic includes a random `id = UUID()` in its Hashable conformance, so every
+    // time the scripts list is re-fetched the previously selected value no longer matches
+    // any picker tag - which caused the wrong (first) script to be added.
+    @State private var selectedScriptId: Int = 0
+    @State private var isAddingScript: Bool = false
+
+    private var filteredScripts: [ScriptClassic] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return networkController.scripts }
+        return networkController.scripts.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    private var selectedScript: ScriptClassic? {
+        guard selectedScriptId != 0 else { return nil }
+        return networkController.scripts.first { $0.jamfId == selectedScriptId }
+    }
     @State var listSelection: PolicyScripts = PolicyScripts(id:(UUID(uuidString: "") ?? UUID()) , jamfId: 0, name: "")
     @State var pickerSelectedScript = 1
 
@@ -283,20 +299,18 @@ struct PolicyScriptsTabView: View {
 
                             
                             // Mirror the filtered picker below: allow filtering by name and guard optional names
-                            Picker(selection: $selectedScript, label: Text("Scripts").bold()) {
-                                ForEach(networkController.scripts.filter { script in
-                                    let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard !query.isEmpty else { return true }
-                                    return script.name.localizedCaseInsensitiveContains(query)
-                                }, id: \.self) { script in
+                            Picker(selection: $selectedScriptId, label: Text("Scripts").bold()) {
+                                Text("Select a script…").tag(0)
+                                ForEach(filteredScripts, id: \.jamfId) { script in
                                     Text(script.name)
-                                        .tag(script)
+                                        .tag(script.jamfId)
                                 }
                             }
-                            .onAppear {
-                                if networkController.scripts.isEmpty != true {
-                                    print("Setting package picker default")
-                                    selectedScript = networkController.scripts[0]
+                            .onChange(of: searchText) { _ in
+                                // Never keep a hidden selection: if the filter hides the
+                                // selected script, clear it so what is shown is what is added.
+                                if selectedScriptId != 0 && !filteredScripts.contains(where: { $0.jamfId == selectedScriptId }) {
+                                    selectedScriptId = 0
                                 }
                             }
                             
@@ -316,15 +330,38 @@ struct PolicyScriptsTabView: View {
                         //  ################################################################################
                         
                         Button(action: {
+                            guard let script = selectedScript else {
+                                print("addScriptToPolicy - no script selected; nothing to add")
+                                return
+                            }
+                            // Snapshot every value now so later UI/state changes can't alter what is sent
+                            let policyIdString = String(describing: policyID)
+                            let authToken = networkController.authToken
+                            let p4 = scriptParameter4, p5 = scriptParameter5, p6 = scriptParameter6, p7 = scriptParameter7
+                            let p8 = scriptParameter8, p9 = scriptParameter9, p10 = scriptParameter10, p11 = scriptParameter11
+                            let prio = priority
                             
                             progress.showProgress()
                             progress.waitForABit()
+                            isAddingScript = true
+                            print("Adding script:\(script.name) (id \(script.jamfId)) to policy \(policyIdString)")
                             
-                            xmlController.addScriptToPolicy(xmlContent: xmlController.aexmlDoc,xmlContentString: xmlController.currentPolicyAsXML, authToken: networkController.authToken, resourceType: ResourceType.policyDetail, server: server, policyId: String(describing: policyID), scriptName: selectedScript.name, scriptId: String(describing: selectedScript.jamfId),scriptParameter4: scriptParameter4, scriptParameter5: scriptParameter5 , scriptParameter6: scriptParameter6, scriptParameter7: scriptParameter7, scriptParameter8: scriptParameter8, scriptParameter9: scriptParameter9, scriptParameter10: scriptParameter10,scriptParameter11: scriptParameter11, priority: priority,newPolicyFlag: false)
-                            
-                            print("Adding script:\(selectedScript.name)")
-                            print("parameter 4 is :\(scriptParameter4)")
-                            requestPolicyRefresh(for: String(describing: policyID))
+                            Task {
+                                defer { Task { @MainActor in isAddingScript = false } }
+                                do {
+                                    // Always edit a fresh copy of THIS policy's XML. The shared
+                                    // xmlController.aexmlDoc can be stale, empty or belong to another
+                                    // policy, which caused existing scripts to be wiped on PUT.
+                                    let freshXML = try await xmlController.getPolicyAsXMLaSync(server: server, policyID: policyID, authToken: authToken)
+                                    let freshDoc = try AEXMLDocument(xml: Data(freshXML.utf8))
+                                    await MainActor.run {
+                                        xmlController.addScriptToPolicy(xmlContent: freshDoc, xmlContentString: freshXML, authToken: authToken, resourceType: ResourceType.policyDetail, server: server, policyId: policyIdString, scriptName: script.name, scriptId: String(describing: script.jamfId), scriptParameter4: p4, scriptParameter5: p5, scriptParameter6: p6, scriptParameter7: p7, scriptParameter8: p8, scriptParameter9: p9, scriptParameter10: p10, scriptParameter11: p11, priority: prio, newPolicyFlag: false)
+                                        requestPolicyRefresh(for: policyIdString)
+                                    }
+                                } catch {
+                                    print("addScriptToPolicy - failed to load current policy XML, aborting so existing scripts are not overwritten: \(error)")
+                                }
+                            }
                             
                         }) {
                             HStack(spacing: 10) {
@@ -332,6 +369,7 @@ struct PolicyScriptsTabView: View {
                                 Text("Add")
                             }
                         }
+                        .disabled(selectedScript == nil || isAddingScript)
                         .buttonStyle(.borderedProminent)
                         .tint(.blue)
                         .help("Add the selected script to this policy with provided parameters.")
