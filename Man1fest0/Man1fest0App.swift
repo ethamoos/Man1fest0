@@ -2,6 +2,7 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 
+
 /// App delegate to persist and restore the main window frame (macOS only).
 fileprivate class AppDelegate: NSObject, NSApplicationDelegate {
     private let defaultsKey = "MainWindowFrame"
