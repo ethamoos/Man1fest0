@@ -32,7 +32,9 @@ struct PolicyActionsDetailTableView: View {
     
     @State private var selectedPolicyIDs = Set<General.ID>()
     @State private var selectedPolicyjamfIDs = Set<General>()
-    @State private var selectedIDs = []
+    // Explicit element type required by Xcode 27 (empty literal can no longer infer [Any]).
+    // Currently unused in this view.
+    @State private var selectedIDs: [Int] = []
     // Toggle to show failed-policy debug panel (click missing count to toggle)
     @State private var showDetailedFetchDebug: Bool = false
     // policiesSelection mirrors selectedPolicyIDs (used by PoliciesActionScopeTab)
@@ -301,6 +303,24 @@ struct PolicyActionsDetailTableView: View {
             }) { Image(systemName: "doc.on.doc"); Text("Copy Selected") }
             .buttonStyle(.bordered)
             .disabled(selectedPolicyIDs.isEmpty)
+
+            Button(action: { openSelectedPoliciesInBrowser() }) {
+                Image(systemName: "safari"); Text("Open in Browser")
+            }
+            .help("Open the selected policies in the Jamf web interface in your default browser.")
+            .buttonStyle(.borderedProminent)
+            .tint(.green)
+            .disabled(selectedPoliciesInt.compactMap { $0 }.isEmpty)
+        }
+    }
+
+    /// Opens each selected policy in the Jamf Pro web UI (server/policies.html?id=<id>&o=r).
+    private func openSelectedPoliciesInBrowser() {
+        let ids = selectedPoliciesInt.compactMap { $0 }
+        guard !ids.isEmpty else { return }
+        let effectiveServer = server.isEmpty ? networkController.server : server
+        for pid in ids {
+            layout.openURL(urlString: "\(effectiveServer)/policies.html?id=\(pid)&o=r")
         }
     }
 

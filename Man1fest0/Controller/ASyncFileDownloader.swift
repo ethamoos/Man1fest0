@@ -146,13 +146,29 @@ class ASyncFileDownloader {
     }
 
     // Attempt to write data to a writable folder: Downloads preferred; if not writable, try saved bookmark; if still not, present a panel and save bookmark.
-    static func saveDataToUserDownloads(data: Data, filename: String, format: PolicyExportFormat = .xml) -> (String?, Error?) {
-        let safeFilename = ensureExtension(filename, format: format)
+    // If `subfolder` is supplied, files are written into that (auto-created) sub-directory of the chosen base folder.
+    static func saveDataToUserDownloads(data: Data, filename: String, format: PolicyExportFormat = .xml, subfolder: String? = nil) -> (String?, Error?) {
+        let baseFilename = ensureExtension(filename, format: format)
+        // Prefix the filename with the subfolder path component so every branch below
+        // writes into "<base>/<subfolder>/<file>".
+        let safeFilename: String
+        if let sub = subfolder, !sub.isEmpty {
+            safeFilename = sub + "/" + baseFilename
+        } else {
+            safeFilename = baseFilename
+        }
+
+        // Create intermediate directories for a target file URL if needed.
+        func ensureParentDirectory(_ fileURL: URL) throws {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+        }
 
         // 1) Try default destination (Downloads or Documents)
         let defaultBase = destinationBaseURL()
         let defaultURL = defaultBase.appendingPathComponent(safeFilename)
         do {
+            try ensureParentDirectory(defaultURL)
             try data.write(to: defaultURL, options: .atomic)
             return (defaultURL.path, nil)
         } catch {
@@ -165,6 +181,7 @@ class ASyncFileDownloader {
             if bookmarkFolder.startAccessingSecurityScopedResource() { didStart = true }
             let targetURL = bookmarkFolder.appendingPathComponent(safeFilename)
             do {
+                try ensureParentDirectory(targetURL)
                 try data.write(to: targetURL, options: .atomic)
                 if didStart { bookmarkFolder.stopAccessingSecurityScopedResource() }
                 return (targetURL.path, nil)
@@ -180,6 +197,7 @@ class ASyncFileDownloader {
             if chosen.startAccessingSecurityScopedResource() { didStart = true }
             let targetURL = chosen.appendingPathComponent(safeFilename)
             do {
+                try ensureParentDirectory(targetURL)
                 try data.write(to: targetURL, options: .atomic)
                 if didStart { chosen.stopAccessingSecurityScopedResource() }
                 return (targetURL.path, nil)
@@ -284,7 +302,7 @@ class ASyncFileDownloader {
     //   downloadFileAsyncAuth
     //   #################################################################################
     
-    static func downloadFileAsyncAuth(objectID: Int, resourceType: ResourceType, server: String, authToken: String, format: PolicyExportFormat = .xml, notifyOnCompletion: Bool = true, completion: @escaping (String?, Error?) -> Void) {
+    static func downloadFileAsyncAuth(objectID: Int, resourceType: ResourceType, server: String, authToken: String, format: PolicyExportFormat = .xml, notifyOnCompletion: Bool = true, subfolder: String? = nil, completion: @escaping (String?, Error?) -> Void) {
         
         print("Running downloadFileAsyncAuth (format: \(format.displayName))")
 
@@ -338,7 +356,7 @@ class ASyncFileDownloader {
                                 
                                 if let data = data {
                                     print("Data has been received")
-                                    let (path, writeError) = saveDataToUserDownloads(data: data, filename: filename, format: format)
+                                    let (path, writeError) = saveDataToUserDownloads(data: data, filename: filename, format: format, subfolder: subfolder)
                                     if let p = path, writeError == nil, notifyOnCompletion {
                                         showDownloadCompletedNotification(savedPath: p)
                                     }
@@ -358,15 +376,16 @@ class ASyncFileDownloader {
                                 print("StatusCode is not 200!")
                                 print("StatusCode is:\(response.statusCode)")
                                 print(error ?? "Unknown error")
-                                
-                                
+                                completion(nil, NSError(domain: "ASyncFileDownloader", code: response.statusCode,
+                                                        userInfo: [NSLocalizedDescriptionKey: "Server returned HTTP \(response.statusCode)"]))
                             }
                         }
                         else
                         {
                             print("Response is:\(String(describing: response))")
                             print(error ?? "Unknown error")
-                            
+                            completion(nil, NSError(domain: "ASyncFileDownloader", code: 2002,
+                                                    userInfo: [NSLocalizedDescriptionKey: "Invalid server response"]))
                         }
                     }
                     else

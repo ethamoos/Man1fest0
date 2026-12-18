@@ -315,9 +315,10 @@ struct GroupsView: View {
 //            }
         }
         .onAppear() {
-            
             Task {
                 try await networkController.getAllGroups(server: server, authToken: networkController.authToken)
+                // Ensure computer records are loaded for Add/Remove Computers controls.
+                try await networkController.getComputersBasic(server: server, authToken: networkController.authToken)
             }
         }
         

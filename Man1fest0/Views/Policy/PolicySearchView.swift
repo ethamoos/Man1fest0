@@ -136,6 +136,7 @@ struct PolicySearchView: View {
     @State var policyName = ""
     @State var policyID: Int = 0
     @State private var selectedResourceType = ResourceType.policyDetail
+    @State private var shouldAutoRefreshAfterReplaceUpload: Bool = false
     
     
     @State var newSelfServiceName = ""
@@ -159,6 +160,13 @@ struct PolicySearchView: View {
         guard availableHeight > 0 else { return actionsPanelHeight }
         let room = availableHeight - controlsHeight - minPolicyListHeight - separatorAllowance
         return max(80, min(actionsPanelHeight, room))
+    }
+
+    // Prevent tiny measurement jitter from causing repeated layout/update loops.
+    private func setMeasuredHeight(_ value: CGFloat, target: inout CGFloat, epsilon: CGFloat = 0.5) {
+        if Swift.abs(target - value) > epsilon {
+            target = value
+        }
     }
     
     //  ########################################################################################
@@ -475,8 +483,12 @@ struct PolicySearchView: View {
                 .background(
                     GeometryReader { controlsGeo in
                         Color.clear
-                            .onAppear { controlsHeight = controlsGeo.size.height }
-                            .onChange(of: controlsGeo.size.height) { newHeight in controlsHeight = newHeight }
+                            .onAppear {
+                                setMeasuredHeight(controlsGeo.size.height, target: &controlsHeight)
+                            }
+                            .onChange(of: controlsGeo.size.height) { newHeight in
+                                setMeasuredHeight(newHeight, target: &controlsHeight)
+                            }
                     }
                 )
             policyListSection
@@ -491,8 +503,12 @@ struct PolicySearchView: View {
         }
         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         .clipped()
-        .onAppear { availableHeight = geo.size.height }
-        .onChange(of: geo.size.height) { newHeight in availableHeight = newHeight }
+        .onAppear {
+            setMeasuredHeight(geo.size.height, target: &availableHeight)
+        }
+        .onChange(of: geo.size.height) { newHeight in
+            setMeasuredHeight(newHeight, target: &availableHeight)
+        }
         }
         .onAppear(perform: handleOnAppear)
         .onChange(of: searchString) { _ in
@@ -562,6 +578,19 @@ struct PolicySearchView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .toggleActionsPanel)) { _ in
             showActionsPanel.toggle()
+        }
+        .onChange(of: policyBrain.replacePoliciesInProgress) { inProgress in
+            // Auto-refresh once replacement uploads complete.
+            if !inProgress && shouldAutoRefreshAfterReplaceUpload {
+                shouldAutoRefreshAfterReplaceUpload = false
+                networkController.messageStore?.show(
+                    "Replacement upload complete",
+                    level: .success,
+                    details: "Refreshing policy data to show latest server changes.",
+                    showSpinner: true
+                )
+                refreshRawDataSource()
+            }
         }
     }
 
@@ -657,6 +686,22 @@ struct PolicySearchView: View {
                 .tint(.green)
                 .buttonStyle(.borderedProminent)
                 .shadow(color: .gray, radius: 2, x: 0, y: 2)
+
+                // Always-visible manual refresh for policy/detailed search data.
+                Button(action: { refreshRawDataSource() }) {
+                    HStack(spacing: 6) {
+                        if networkController.isFetchingDetailedPolicies {
+                            ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
+                        } else {
+                            Image(systemName: "arrow.clockwise.circle.fill").frame(width: 14, height: 14)
+                        }
+                        Text("Refresh Policy Data")
+                    }
+                }
+                .tint(.blue)
+                .buttonStyle(.borderedProminent)
+                .disabled(networkController.isFetchingDetailedPolicies)
+                .help("Re-fetch detailed policy data from the server and rebuild the search index.")
                 //                    .help("Export policy summary data to a CSV file.")
                 Spacer()
             }
@@ -791,15 +836,16 @@ struct PolicySearchView: View {
                             Button(action: { refreshRawDataSource() }) {
                                 HStack(spacing: 4) {
                                     if networkController.isFetchingDetailedPolicies {
-                                        ProgressView().scaleEffect(0.6)
+                                        ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
                                     } else {
-                                        Image(systemName: "arrow.clockwise")
+                                        Image(systemName: "arrow.clockwise.circle.fill").frame(width: 14, height: 14)
                                     }
                                     Text("Refresh Data")
                                 }
                             }
                             .font(.caption)
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.borderedProminent)
+                            .tint(.blue)
                             .disabled(networkController.isFetchingDetailedPolicies || isBuildingRawDataCache)
                             .help("Re-fetch detailed policy data from the server and rebuild the raw search index. Use this if data you know exists isn't showing up.")
                         }
@@ -1214,12 +1260,12 @@ struct PolicySearchView: View {
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            replacePoliciesSection
+            xmlFindReplaceSection
 
                                         Divider()
                                             .padding(.horizontal)
                                             .padding(.vertical, 8)
-            xmlFindReplaceSection
+            replacePoliciesSection
         }
     }
 
@@ -1233,7 +1279,7 @@ struct PolicySearchView: View {
                                                 Text("Export Policies")
                                                     .font(.headline)
                                             }
-                                            Text("Downloads each selected policy as an individual \(exportFormat.displayName) file to your Downloads folder.")
+                                            Text("Downloads each selected policy as an individual \(exportFormat.displayName) file into a new folder (named after the search string plus a timestamp) in your Downloads folder.")
                                                 .font(.caption)
                                                 .foregroundColor(.secondary)
 
@@ -1268,6 +1314,7 @@ struct PolicySearchView: View {
                                                     guard !ids.isEmpty else { return }
                                                     let chosenFormat = exportFormat
                                                     let total = ids.count
+                                                    let exportFolderName = makeExportFolderName()
                                                     progress.showProgress()
 
                                                     // Track completions so a single "Download Complete"
@@ -1284,7 +1331,8 @@ struct PolicySearchView: View {
                                                             server: server,
                                                             authToken: networkController.authToken,
                                                             format: chosenFormat,
-                                                            notifyOnCompletion: false
+                                                            notifyOnCompletion: false,
+                                                            subfolder: exportFolderName
                                                         ) { path, error in
                                                             if let path {
                                                                 print("Exported policy \(pid) to: \(path)")
@@ -1309,7 +1357,7 @@ struct PolicySearchView: View {
                                                                     networkController.messageStore?.show(
                                                                         "\(chosenFormat.displayName) export complete",
                                                                         level: .success,
-                                                                        details: "\(savedPaths.count) of \(total) policies saved to Downloads"
+                                                                        details: "\(savedPaths.count) of \(total) policies saved to Downloads/\(exportFolderName)"
                                                                     )
                                                                 }
                                                             }
@@ -1319,79 +1367,28 @@ struct PolicySearchView: View {
                                                     networkController.messageStore?.show(
                                                         "\(chosenFormat.displayName) export started",
                                                         level: .info,
-                                                        details: "Exporting \(total) policies to Downloads"
+                                                        details: "Exporting \(total) policies to Downloads/\(exportFolderName)"
                                                     )
     }
 
-    // -- Replace Policies from XML Files -------------------------------
-    @ViewBuilder
-    private var replacePoliciesSection: some View {
-                                        VStack(alignment: .leading, spacing: 8) {
-                                            HStack(spacing: 6) {
-                                                Image(systemName: "arrow.up.doc.fill")
-                                                    .foregroundColor(.purple)
-                                                Text("Replace Policies from XML")
-                                                    .font(.headline)
-                                            }
-                                            Text("Select one or more XML files. These can be uploaded to replace the policy whose ID matches the filename (e.g. 12345.xml → policy 12345).")
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                            HStack(spacing: 12) {
-                                                Button {
-                                                    Task { @MainActor in
-                                                        let files = policyBrain.showOpenPanelForXMLFiles()
-                                                        guard !files.isEmpty else { return }
-                                                        progress.showProgress()
-                                                        policyBrain.replacePolicies(
-                                                            from: files,
-                                                            server: server,
-                                                            authToken: networkController.authToken
-                                                        )
-                                                        progress.waitForABit()
-                                                    }
-                                                } label: {
-                                                    Label("Upload Replacements…", systemImage: "arrow.up.doc")
-                                                }
-                                                .buttonStyle(.borderedProminent)
-                                                .tint(.purple)
-                                                .disabled(policyBrain.replacePoliciesInProgress)
+    /// Builds the export folder name: "<search string>_<yyyy-MM-dd_HH-mm-ss>".
+    /// Characters not valid in file names are replaced; falls back to "Policies" when the search is empty.
+    private func makeExportFolderName() -> String {
+        let trimmed = searchString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
+        var base = trimmed.components(separatedBy: invalid).joined(separator: "_")
+        // Avoid hidden folders / relative path components
+        while base.hasPrefix(".") { base.removeFirst() }
+        if base.isEmpty { base = "Policies" }
+        if base.count > 100 { base = String(base.prefix(100)) }
 
-                                                if policyBrain.replacePoliciesInProgress {
-                                                    ProgressView().scaleEffect(0.75)
-                                                    Text("Replacing…")
-                                                        .font(.caption)
-                                                        .foregroundColor(.secondary)
-                                                }
-                                            }
-
-                                            // Per-file result summary
-                                            if !policyBrain.replacePoliciesResults.isEmpty {
-                                                VStack(alignment: .leading, spacing: 4) {
-                                                    ForEach(policyBrain.replacePoliciesResults) { result in
-                                                        HStack(spacing: 6) {
-                                                            Image(systemName: result.success
-                                                                  ? "checkmark.circle.fill"
-                                                                  : "xmark.circle.fill")
-                                                                .foregroundColor(result.success ? .green : .red)
-                                                                .font(.caption)
-                                                            Text(result.message)
-                                                                .font(.caption)
-                                                                .foregroundColor(result.success ? .primary : .red)
-                                                        }
-                                                    }
-                                                }
-                                                .padding(8)
-                                                .background(
-                                                    RoundedRectangle(cornerRadius: 8)
-                                                        .fill(Color.secondary.opacity(0.08))
-                                                )
-                                            }
-                                        }
-                                        .padding(.horizontal)
-                                        .padding(.bottom, 12)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return "\(base)_\(formatter.string(from: Date()))"
     }
-
-    // -- XML Find & Replace ---------------------------------------------
+    
+    // -- Find & Replace in XML---------------------------------------------
     @ViewBuilder
     private var xmlFindReplaceSection: some View {
                                         // ── XML Find & Replace ────────────────────
@@ -1399,7 +1396,7 @@ struct PolicySearchView: View {
                                             HStack(spacing: 6) {
                                                 Image(systemName: "text.magnifyingglass")
                                                     .foregroundColor(.teal)
-                                                Text("XML Find & Replace")
+                                                Text("Find & Replace in XML")
                                                     .font(.headline)
                                             }
                                             Text("Select XML files or a folder, preview matches, then apply the replacement.")
@@ -1696,6 +1693,78 @@ struct PolicySearchView: View {
                                 }
                                 .padding()
     }
+
+    // -- Upload Replacement Policies from XML Files -------------------------------
+    @ViewBuilder
+    private var replacePoliciesSection: some View {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: "arrow.up.doc.fill")
+                                                    .foregroundColor(.purple)
+                                                Text("Upload Replacement Policies")
+                                                    .font(.subheadline)
+                                                    .fontWeight(.semibold)
+                                            }
+                                            Text("Select one or more XML files. These can be uploaded to replace the policy whose ID matches the filename (e.g. 12345.xml → policy 12345)")
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                            HStack(spacing: 12) {
+                                                Button {
+                                                    Task { @MainActor in
+                                                        let files = policyBrain.showOpenPanelForXMLFiles()
+                                                        guard !files.isEmpty else { return }
+                                                        shouldAutoRefreshAfterReplaceUpload = true
+                                                        progress.showProgress()
+                                                        policyBrain.replacePolicies(
+                                                            from: files,
+                                                            server: server,
+                                                            authToken: networkController.authToken
+                                                        )
+                                                        progress.waitForABit()
+                                                    }
+                                                } label: {
+                                                    Label("Upload Replacements…", systemImage: "arrow.up.doc")
+                                                }
+                                                .buttonStyle(.borderedProminent)
+                                                .tint(.purple)
+                                                .disabled(policyBrain.replacePoliciesInProgress)
+
+                                                if policyBrain.replacePoliciesInProgress {
+                                                    ProgressView().scaleEffect(0.75)
+                                                    Text("Replacing…")
+                                                        .font(.caption)
+                                                        .foregroundColor(.secondary)
+                                                }
+                                            }
+
+                                            // Per-file result summary
+                                            if !policyBrain.replacePoliciesResults.isEmpty {
+                                                VStack(alignment: .leading, spacing: 4) {
+                                                    ForEach(policyBrain.replacePoliciesResults) { result in
+                                                        HStack(spacing: 6) {
+                                                            Image(systemName: result.success
+                                                                  ? "checkmark.circle.fill"
+                                                                  : "xmark.circle.fill")
+                                                                .foregroundColor(result.success ? .green : .red)
+                                                                .font(.caption)
+                                                            Text(result.message)
+                                                                .font(.caption)
+                                                                .foregroundColor(result.success ? .primary : .red)
+                                                        }
+                                                    }
+                                                }
+                                                .padding(8)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 8)
+                                                        .fill(Color.secondary.opacity(0.08))
+                                                )
+                                            }
+                                        }
+                                        .padding(.horizontal)
+                                        .padding(.bottom, 12)
+    }
+
+  
 
     // -- Icons tab --------------------------------------------------------
     @ViewBuilder

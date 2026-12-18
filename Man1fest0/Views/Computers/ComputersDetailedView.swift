@@ -28,12 +28,78 @@ struct ComputersDetailedView: View {
     @State private var selectedTab: Int = 0
     @State private var historyInnerTab: Int = 0
     @State private var historyLoadedForComputerID: String? = nil
+    @State private var managementLoadedForComputerID: String? = nil
     @State private var showDebugHistory: Bool = false
     @State private var showRawHistory: Bool = false
+    @State private var showRawManagement: Bool = false
+    @State private var managementSortBy: Int = 0 // 0=name, 1=trigger, 2=id
+    @State private var managementSortAscending: Bool = true
+    @State private var selectedTriggerFilter: String = "All"
+    @State private var managementSearchText: String = ""
+    @State private var selectedManagementPolicyIDs: Set<Int> = []
     // Policies sorting: 0 = name, 1 = date
     @State private var policySortBy: Int = 0
     @State private var policySortAscending: Bool = true
     
+    // MARK: - Adaptive layout helpers
+
+    /// Top-level tab selector. Uses a segmented control when there is enough width,
+    /// otherwise falls back to a compact pop-up menu so the tabs are never clipped.
+    @ViewBuilder
+    private func mainTabPicker() -> some View {
+        ViewThatFits(in: .horizontal) {
+            Picker(selection: $selectedTab, label: EmptyView()) {
+                Text("General").tag(0)
+                Text("Software").tag(1)
+                Text("History").tag(2)
+                Text("Management").tag(3)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+
+            Picker("Section", selection: $selectedTab) {
+                Text("General").tag(0)
+                Text("Software").tag(1)
+                Text("History").tag(2)
+                Text("Management").tag(3)
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// History sub-tab selector with the same segmented → menu fallback.
+    @ViewBuilder
+    private func historyTabPicker() -> some View {
+        ViewThatFits(in: .horizontal) {
+            Picker(selection: $historyInnerTab, label: EmptyView()) {
+                Text("All").tag(0)
+                Text("Policies").tag(1)
+                Text("Commands").tag(2)
+                Text("Mac Apps").tag(3)
+                Text("Locations").tag(4)
+                Text("Audits").tag(5)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+
+            Picker("History", selection: $historyInnerTab) {
+                Text("All").tag(0)
+                Text("Policies").tag(1)
+                Text("Commands").tag(2)
+                Text("Mac Apps").tag(3)
+                Text("Locations").tag(4)
+                Text("Audits").tag(5)
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     // Main subviews split to help the compiler
     @ViewBuilder
     private func generalView() -> some View {
@@ -99,15 +165,14 @@ struct ComputersDetailedView: View {
             }
             
             
-            HStack {
-                Spacer()
-                Button(role: .destructive) { showDeleteAlert = true } label: {
-                    HStack(spacing: 8) { Image(systemName: "trash"); Text("Delete Selection") }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Spacer()
+                    generalActionButtons()
                 }
-                .disabled(isDeleting)
-                
-                Button(action: { progress.showProgress(); progress.waitForABit(); layout.openURL(urlString: "\(self.server)/computers.html?id=\(self.computerID)&o=r", requestType: "computers") }) { HStack(spacing: 8) { Image(systemName: "safari"); Text("Open In Browser") } }
-                    .buttonStyle(.borderedProminent).tint(.green)
+                VStack(alignment: .leading, spacing: 8) {
+                    generalActionButtons()
+                }
             }
             
             Divider()
@@ -122,7 +187,7 @@ struct ComputersDetailedView: View {
             
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    TextField("Username", text: $editUsername).textSelection(.enabled).frame(minWidth: 180)
+                    TextField("Username", text: $editUsername).textSelection(.enabled).frame(minWidth: 100)
                     Button(action: { showUpdateUsernameConfirm = true }) { Text("Update Username") }
                         .buttonStyle(.borderedProminent).tint(.blue).disabled(editUsername.isEmpty)
                 }
@@ -153,6 +218,44 @@ struct ComputersDetailedView: View {
         }
     }
 
+    @ViewBuilder
+    private func generalActionButtons() -> some View {
+        Button(role: .destructive) { showDeleteAlert = true } label: {
+            HStack(spacing: 8) { Image(systemName: "trash"); Text("Delete Selection") }
+        }
+        .disabled(isDeleting)
+
+        Button(action: {
+            guard let computerIntID = Int(self.computerID) else {
+                return
+            }
+            progress.showProgress()
+            progress.waitForABit()
+            ASyncFileDownloader.downloadFileAsyncAuth(
+                objectID: computerIntID,
+                resourceType: ResourceType.computerDetailed,
+                server: self.server,
+                authToken: networkController.authToken,
+                format: .xml
+            ) { (_, _) in
+                DispatchQueue.main.async {
+                    progress.endProgress()
+                }
+            }
+        }) {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.arrow.down")
+                Text("Download XML")
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.yellow)
+        .help("Download this computer record as an XML file.")
+
+        Button(action: { progress.showProgress(); progress.waitForABit(); layout.openURL(urlString: "\(self.server)/computers.html?id=\(self.computerID)&o=r", requestType: "computers") }) { HStack(spacing: 8) { Image(systemName: "safari"); Text("Open In Browser") } }
+            .buttonStyle(.borderedProminent).tint(.green)
+    }
+
     // Helpers moved out of historyView to avoid nested function/result-builder issues
     private func formatEpoch(_ epoch: Int64?) -> String {
         guard let e = epoch else { return "" }
@@ -176,7 +279,7 @@ struct ComputersDetailedView: View {
                         Text("Date").tag(1)
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 180)
+                    .frame(maxWidth: 180)
 
                     Button(action: { policySortAscending.toggle() }) {
                         Image(systemName: policySortAscending ? "arrow.up" : "arrow.down")
@@ -639,17 +742,9 @@ struct ComputersDetailedView: View {
             }
             
             if let history = networkController.computerHistory {
-                // inner segmented picker for history types
-                Picker(selection: $historyInnerTab, label: Text("")) {
-                    Text("All").tag(0)
-                    Text("Policies").tag(1)
-                    Text("Commands").tag(2)
-                    Text("Mac Apps").tag(3)
-                    Text("Locations").tag(4)
-                    Text("Audits").tag(5)
-                }
-                .pickerStyle(.segmented)
-                .padding([.vertical])
+                // inner picker for history types (segmented, or menu on narrow widths)
+                historyTabPicker()
+                    .padding([.vertical])
 
                 Group {
                     switch historyInnerTab {
@@ -691,6 +786,252 @@ struct ComputersDetailedView: View {
             }
         }
 
+    @ViewBuilder
+    private func managementView() -> some View {
+        let selectedCount = selectedManagementPolicyIDs.count
+        let availableTriggers = Array(Set(networkController.computerManagementPolicies.compactMap { policy in
+            guard let trigger = policy.trigger?.trimmingCharacters(in: .whitespacesAndNewlines), !trigger.isEmpty else {
+                return nil
+            }
+            return trigger
+        })).sorted { (lhs: String, rhs: String) in
+            lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+        }
+
+        let triggerFilteredPolicies = networkController.computerManagementPolicies.filter { policy in
+            guard selectedTriggerFilter != "All" else { return true }
+            let trigger = policy.trigger?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trigger == selectedTriggerFilter
+        }
+
+        let normalizedSearch = managementSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filteredPolicies = triggerFilteredPolicies.filter { policy in
+            guard !normalizedSearch.isEmpty else { return true }
+            let nameMatch = policy.name.lowercased().contains(normalizedSearch)
+            let triggerMatch = (policy.trigger ?? "").lowercased().contains(normalizedSearch)
+            let idMatch = policy.jamfId.map(String.init)?.contains(normalizedSearch) ?? false
+            return nameMatch || triggerMatch || idMatch
+        }
+
+        let sortedPolicies = filteredPolicies.sorted { lhs, rhs in
+            switch managementSortBy {
+            case 1:
+                let lt = (lhs.trigger ?? "").lowercased()
+                let rt = (rhs.trigger ?? "").lowercased()
+                if lt == rt {
+                    let ln = lhs.name.lowercased()
+                    let rn = rhs.name.lowercased()
+                    return managementSortAscending ? (ln < rn) : (ln > rn)
+                }
+                return managementSortAscending ? (lt < rt) : (lt > rt)
+            case 2:
+                let lid = lhs.jamfId ?? 0
+                let rid = rhs.jamfId ?? 0
+                if lid == rid {
+                    let ln = lhs.name.lowercased()
+                    let rn = rhs.name.lowercased()
+                    return managementSortAscending ? (ln < rn) : (ln > rn)
+                }
+                return managementSortAscending ? (lid < rid) : (lid > rid)
+            default:
+                let ln = lhs.name.lowercased()
+                let rn = rhs.name.lowercased()
+                if ln == rn {
+                    let lid = lhs.jamfId ?? 0
+                    let rid = rhs.jamfId ?? 0
+                    return managementSortAscending ? (lid < rid) : (lid > rid)
+                }
+                return managementSortAscending ? (ln < rn) : (ln > rn)
+            }
+        }
+
+        VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center) {
+                    Text("Computer Management Policies")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    Spacer()
+                    managementHeaderButtons(selectedCount: selectedCount)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Computer Management Policies")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    HStack { managementHeaderButtons(selectedCount: selectedCount) }
+                }
+            }
+
+            Text("Policy count: \(networkController.computerManagementPolicies.count)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Text("Selected: \(selectedCount)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            HStack(alignment: .center, spacing: 10) {
+                Text("Sort by:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Picker("", selection: $managementSortBy) {
+                    Text("Name").tag(0)
+                    Text("Trigger").tag(1)
+                    Text("ID").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 240)
+
+                Button(action: { managementSortAscending.toggle() }) {
+                    Image(systemName: managementSortAscending ? "arrow.up" : "arrow.down")
+                }
+                .help("Toggle sort order")
+                Spacer(minLength: 0)
+            }
+
+            HStack(alignment: .center, spacing: 10) {
+                Text("Trigger:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Picker("", selection: $selectedTriggerFilter) {
+                    Text("All").tag("All")
+                    ForEach(availableTriggers, id: \.self) { trigger in
+                        Text(trigger).tag(trigger)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(maxWidth: 240)
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(.secondary)
+                TextField("Search name, trigger, or ID", text: $managementSearchText)
+                    .textFieldStyle(.roundedBorder)
+                if !managementSearchText.isEmpty {
+                    Button("Clear") { managementSearchText = "" }
+                }
+            }
+
+            if showRawManagement, let raw = networkController.lastComputerManagementRaw {
+                ScrollView {
+                    Text(raw)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding(8)
+                }
+                .frame(maxHeight: 220)
+                .background(Color(.windowBackgroundColor).opacity(0.03))
+                .cornerRadius(6)
+            }
+
+            if sortedPolicies.isEmpty {
+                Text("No management policies returned for this computer.")
+                    .foregroundColor(.secondary)
+            } else {
+                HStack {
+                    Text("Name")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Text("Trigger")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(minWidth: 80, maxWidth: 160, alignment: .leading)
+                    Text("ID")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(minWidth: 50, alignment: .trailing)
+                }
+                Divider()
+
+                ForEach(sortedPolicies) { policy in
+                    let policyID = policy.jamfId
+                    let isSelected = policyID.map { selectedManagementPolicyIDs.contains($0) } ?? false
+                    HStack {
+                        Text(policy.name)
+                        Spacer()
+                        Text((policy.trigger?.isEmpty == false) ? (policy.trigger ?? "") : "-")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .frame(minWidth: 80, maxWidth: 160, alignment: .leading)
+                        Text(policy.jamfId.map(String.init) ?? "")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .frame(minWidth: 50, alignment: .trailing)
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundColor(isSelected ? .accentColor : .secondary)
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard let pid = policyID else { return }
+                        if selectedManagementPolicyIDs.contains(pid) {
+                            selectedManagementPolicyIDs.remove(pid)
+                        } else {
+                            selectedManagementPolicyIDs.insert(pid)
+                        }
+                    }
+                    .background(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+                    .cornerRadius(6)
+                    Divider()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func managementHeaderButtons(selectedCount: Int) -> some View {
+        Button(action: {
+            openSelectedManagementPoliciesInBrowser()
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "safari")
+                Text("Open In Browser")
+            }
+        }
+        .disabled(selectedCount == 0)
+        .help(selectedCount == 0 ? "Select at least one policy first" : "Open selected policies in Jamf Pro")
+        Button(action: {
+            Task { await loadComputerManagementPoliciesIfNeeded(force: true) }
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.clockwise")
+                Text("Reload")
+            }
+        }
+        Button(action: { showRawManagement.toggle() }) {
+            Text(showRawManagement ? "Hide Raw" : "Show Raw")
+        }
+        .help("Toggle raw JSON response preview")
+    }
+
+    private func openSelectedManagementPoliciesInBrowser() {
+        let selectedIDs = selectedManagementPolicyIDs.sorted()
+        guard !selectedIDs.isEmpty else { return }
+        for pid in selectedIDs {
+            layout.openURL(urlString: "\(server)/policies.html?id=\(pid)&o=r", requestType: "policies")
+        }
+    }
+
+    private func loadComputerManagementPoliciesIfNeeded(force: Bool = false) async {
+        if !force,
+           managementLoadedForComputerID == computerID,
+           !networkController.computerManagementPolicies.isEmpty {
+            return
+        }
+
+        do {
+            try await networkController.getComputerManagementPolicies(server: server, computerID: computerID)
+            await MainActor.run {
+                managementLoadedForComputerID = computerID
+            }
+        } catch {
+            print("Failed to load computer management policies: \(error)")
+        }
+    }
+
     var body: some View {
         Group {
             if isLoading && networkController.computerDetailedFull == nil && networkController.computerDetailed == nil {
@@ -702,13 +1043,9 @@ struct ComputersDetailedView: View {
                 // Use a segmented Picker + conditional content instead of TabView to avoid
                 // macOS TabView selection issues (ScrollView consuming events).
                 VStack(alignment: .leading, spacing: 0) {
-                    Picker(selection: $selectedTab, label: Text("")) {
-                        Text("General").tag(0)
-                        Text("Software").tag(1)
-                        Text("History").tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding([.top, .horizontal])
+                    // Adaptive tab selector: segmented when wide, pop-up menu when narrow
+                    mainTabPicker()
+                        .padding([.top, .horizontal])
 
                     Group {
                         if selectedTab == 0 {
@@ -721,7 +1058,7 @@ struct ComputersDetailedView: View {
                                 softwareView()
                                     .padding()
                             }
-                        } else {
+                        } else if selectedTab == 2 {
                             ScrollView {
                                 historyView()
                                     .padding()
@@ -738,10 +1075,21 @@ struct ComputersDetailedView: View {
                                         }
                                     }
                             }
+                        } else {
+                            ScrollView {
+                                managementView()
+                                    .padding()
+                                    .onAppear {
+                                        Task {
+                                            await loadComputerManagementPoliciesIfNeeded()
+                                        }
+                                    }
+                            }
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                 .onReceive(networkController.$computerDetailedFull) { newDetail in
                     print("ComputersDetailedView: computerDetailedFull changed -> \(String(describing: newDetail?.general?.name))")
                 }
@@ -819,7 +1167,18 @@ struct ComputersDetailedView: View {
             } message: { Text("This will update the username attribute for this computer on the server. Continue?") }
             .task(id: self.computerID) {
                 isLoading = true
-                await MainActor.run { networkController.computerDetailedFull = nil; networkController.computerDetailed = nil }
+                await MainActor.run {
+                    networkController.computerDetailedFull = nil
+                    networkController.computerDetailed = nil
+                    networkController.computerManagementPolicies = []
+                    networkController.lastComputerManagementRaw = nil
+                    managementLoadedForComputerID = nil
+                    selectedTriggerFilter = "All"
+                    managementSortBy = 0
+                    managementSortAscending = true
+                    managementSearchText = ""
+                    selectedManagementPolicyIDs = []
+                }
                 do {
                     try await networkController.getDetailedComputer(userID: self.computerID)
                     await MainActor.run { self.editUsername = networkController.computerDetailedFull?.general?.username ?? networkController.computerDetailed?.username ?? "" }
